@@ -17,3 +17,6 @@ def generate_triangular_indices(Lx, Ly):
     
     return a, b, c, a_right, c_up
 
+def calculate_total_links(Lx, Ly):
+    """Calculates total number of links L for the specific triangular boundary."""
+    return Lx * Ly * 3 + Ly + Lx
