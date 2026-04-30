@@ -1,21 +1,27 @@
+import numpy as np
+
+from quspin.operators import hamiltonian, quantum_LinearOperator
+
+
 def generate_triangular_indices(Lx, Ly):
     """
-    Generates link indices a, b, c for the triangular lattice,
-    plus boundary links a_right and c_up.
+    Generates link indices la (horizontal), lb (diagonal), lc (vertical/diagonal)
+    plus boundary links la_right and lc_up for a triangular lattice.
     """
-    a, b, c = [], [], []
+    la, lb, lc = [], [], []
     
     for i in range(Ly):
         for j in range(Lx):
             base = j * 3 + i * (Lx * 3) + i
-            a.append(base)       # was f
-            b.append(base + 1)   # was e
-            c.append(base + 2)   # was d
+            la.append(base)       # was f
+            lb.append(base + 1)   # was e
+            lc.append(base + 2)   # was d
     
-    a_right = [(Lx - 1) * 3 + i * (Lx * 3) + i + 3 for i in range(Ly)]
-    c_up = [a_right[-1] + (i + 1) for i in range(Lx)]
+    # Boundary links
+    la_right = [(Lx - 1) * 3 + i * (Lx * 3) + i + 3 for i in range(Ly)]
+    lc_up = [la_right[-1] + (i + 1) for i in range(Lx)]
     
-    return a, b, c, a_right, c_up
+    return la, lb, lc, la_right, lc_up
 
 def calculate_total_links(Lx, Ly):
     """Calculates total number of links L for the specific triangular boundary."""
@@ -23,9 +29,10 @@ def calculate_total_links(Lx, Ly):
 
 
 def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
-    """Build Gauss law operators for corners, boundaries, and bulk."""
-    from quspin.operators import quantum_LinearOperator
-    
+    """
+    Builds Gauss law operators for corners, boundaries, and bulk.
+    Returns a dictionary of operators: {'corner', 'uplow', 'leri', 'bulk'}
+    """
     ops = {}
     
     # Corner charges (always present)
@@ -52,7 +59,7 @@ def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
             ["z", [[1, lc_up[i]] for i in range(len(lc_up)-1)]],
             ["z", [[-1, lc_up[i+1]] for i in range(len(lc_up)-1)]],
             ["z", [[1, lb[Lx*(Ly-1)+i]] for i in range(len(lc_up)-1)]],
-            ["z", [[1, la[Lx*(Ly-1)+i+1]] for i in range(len(lc_up)-1)]],
+            ["["z", [[1, la[Lx*(Ly-1)+i+1]] for i in range(len(lc_up)-1)]],
             ["z", [[1, lc[i]] for i in range(Lx-1)]],
             ["z", [[-1, lc[i+1]] for i in range(Lx-1)]],
             ["z", [[-1, la[i+1]] for i in range(Lx-1)]],
@@ -96,3 +103,69 @@ def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
         )
     
     return ops
+
+
+    def _get_JB_indices(la, lb, lc, lc_up, Lx, Ly, i, j):
+    """Helper to get indices for J_B term at (i, j)."""
+    idx1 = lb[i*(Lx-1)+i+j] # e -> lb
+    # Handle boundary for d -> lc
+    if i < Ly - 1:
+        idx2 = lc[(i+1)*(Lx-1)+(i+1)+j]
+    else:
+        idx2 = lc_up[j]
+    idx3 = la[i*(Lx-1)+i+j] # f -> la
+    return idx1, idx2, idx3
+
+def build_rk_hamiltonian_terms(J, la, lb, lc, la_right, lc_up, Lx, Ly):
+    """
+    Constructs the static lists for the RK Hamiltonian (J_A and J_B terms).
+    Returns (J_A_list, J_B_list).
+    """
+    J_A_list = []
+    J_B_list = []
+    
+    for i in range(Ly):
+        for j in range(Lx):
+            # J_A term: [[-J, idx1, idx2, idx3], ...]
+            idx1, idx2, idx3 = _get_JA_indices(la, lb, lc, la_right, Lx, Ly, i, j)
+            J_A_list.append([-J, idx1, idx2, idx3])
+            
+            # J_B term: [[-J, idx1, idx2, idx3], ...]
+            idx1, idx2, idx3 = _get_JB_indices(la, lb, lc, lc_up, Lx, Ly, i, j)
+            J_B_list.append([-J, idx1, idx2, idx3])
+            
+    return J_A_list, J_B_list
+
+def filter_zero_charge_states(V, gauss_ops, Lx, Ly, threshold=0.01):
+    """
+    Filters eigenvectors V to keep only those in the zero charge sector.
+    Uses the operators in gauss_ops dictionary.
+    Returns a list of indices of valid states.
+    """
+    valid_indices = []
+    
+    # Determine which operators to check based on lattice size
+    checks = ['corner']
+    if Lx > 1:
+        checks.append('uplow')
+    if Ly > 1:
+        checks.append('leri')
+    if Lx > 1 and Ly > 1:
+        checks.append('bulk')
+        
+    for i in range(len(V.T)): # Iterate over columns (eigenvectors)
+        psi = V[:, i]
+        is_valid = True
+        
+        for op_name in checks:
+            op = gauss_ops[op_name]
+            psi_op = op * psi
+            # Check overlap: |<psi|Op|psi>| < threshold
+            if np.abs(np.dot(psi, psi_op)) >= threshold:
+                is_valid = False
+                break
+        
+        if is_valid:
+            valid_indices.append(i)
+            
+    return valid_indices
