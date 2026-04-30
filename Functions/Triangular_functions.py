@@ -5,7 +5,7 @@ from quspin.operators import hamiltonian, quantum_LinearOperator
 
 def generate_triangular_indices(Lx, Ly):
     """
-    Generates link indices la (horizontal), lb (diagonal), lc (vertical/diagonal)
+    Generates link indices la (horizontal), lb (diagonal to right), lc (diagonal to left)
     plus boundary links la_right and lc_up for a triangular lattice.
     """
     la, lb, lc = [], [], []
@@ -13,15 +13,15 @@ def generate_triangular_indices(Lx, Ly):
     for i in range(Ly):
         for j in range(Lx):
             base = j * 3 + i * (Lx * 3) + i
-            la.append(base)       # was f
-            lb.append(base + 1)   # was e
-            lc.append(base + 2)   # was d
+            la.append(base)       # a link (horizontal)
+            lb.append(base + 1)   # b link (diagonal to right)
+            lc.append(base + 2)   # c link (diagonal to left)
     
     # Boundary links
-    la_right = [(Lx - 1) * 3 + i * (Lx * 3) + i + 3 for i in range(Ly)]
-    lc_up = [la_right[-1] + (i + 1) for i in range(Lx)]
+    lc_right = [(Lx - 1) * 3 + i * (Lx * 3) + i + 3 for i in range(Ly)]
+    la_up = [lc_right[-1] + (j + 1) for j in range(Lx)]
     
-    return la, lb, lc, la_right, lc_up
+    return la, lb, lc, lc_right, la_up
 
 def calculate_total_links(Lx, Ly):
     """Calculates total number of links L for the specific triangular boundary."""
@@ -36,39 +36,23 @@ def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
     ops = {}
     
     # Corner charges (always present)
-    static_corner = [
-        ["z", [[1, lc[0]]]],
-        ["z", [[1, lb[0]]]],
-        ["z", [[1, la[0]]]],
-        ["z", [[-1, lc_up[-1]]]],
-        ["z", [[-1, lb[-1]]]],
-        ["z", [[-1, la_right[-1]]]],
-        ["z", [[1, la[Lx*Ly - Lx]]]],
-        ["z", [[-1, lc_up[0]]]],
-        ["z", [[-1, lc[Lx-1]]]],
-        ["z", [[1, la_right[0]]]],
-    ]
-    ops['corner'] = quantum_LinearOperator(
-        static_corner, basis=basis, dtype=np.float64,
-        check_symm=False, check_herm=False, check_pcon=False
-    )
+    static_corner = [["z", [[1, lc[0]]]], ["z", [[1, lb[0]]]], ["z", [[1, la[0]]]],
+    ["z", [[-1, lc_up[-1]]]], ["z", [[-1, lb[-1]]]], ["z", [[-1, la_right[-1]]]],
+    ["z", [[1, la[Lx*Ly - Lx]]]], ["z", [[-1, lc_up[0]]]], ["z", [[-1, lc[Lx-1]]]],
+    ["z", [[1, la_right[0]]]],]
+    ops['corner'] = quantum_LinearOperator(static_corner, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     # Upper & lower boundary (only if Lx > 1)
     if Lx > 1:
-        static_uplow = [
-            ["z", [[1, lc_up[i]] for i in range(len(lc_up)-1)]],
-            ["z", [[-1, lc_up[i+1]] for i in range(len(lc_up)-1)]],
-            ["z", [[1, lb[Lx*(Ly-1)+i]] for i in range(len(lc_up)-1)]],
-            ["["z", [[1, la[Lx*(Ly-1)+i+1]] for i in range(len(lc_up)-1)]],
-            ["z", [[1, lc[i]] for i in range(Lx-1)]],
-            ["z", [[-1, lc[i+1]] for i in range(Lx-1)]],
-            ["z", [[-1, la[i+1]] for i in range(Lx-1)]],
-            ["z", [[-1, lb[i+1]] for i in range(Lx-1)]],
-        ]
-        ops['uplow'] = quantum_LinearOperator(
-            static_uplow, basis=basis, dtype=np.float64,
-            check_symm=False, check_herm=False, check_pcon=False
-        )
+        static_uplow = [["z", [[1, lc_up[i]] for i in range(len(lc_up)-1)]],
+        ["z", [[-1, lc_up[i+1]] for i in range(len(lc_up)-1)]],
+        ["z", [[1, lb[Lx*(Ly-1)+i]] for i in range(len(lc_up)-1)]],
+        ["z", [[1, la[Lx*(Ly-1)+i+1]] for i in range(len(lc_up)-1)]], # ⚠️ CHECK HERE
+        ["z", [[1, lc[i]] for i in range(Lx-1)]],
+        ["z", [[-1, lc[i+1]] for i in range(Lx-1)]],
+        ["z", [[-1, la[i+1]] for i in range(Lx-1)]],
+        ["z", [[-1, lb[i+1]] for i in range(Lx-1)]],]
+        ops['uplow'] = quantum_LinearOperator(static_uplow, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     # Left & right boundary (only if Ly > 1)
     if Ly > 1:
@@ -105,15 +89,17 @@ def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
     return ops
 
 
-    def _get_JB_indices(la, lb, lc, lc_up, Lx, Ly, i, j):
-    """Helper to get indices for J_B term at (i, j)."""
+def _get_JB_indices(la, lb, lc, lc_up, Lx, Ly, i, j):
+    """
+    Helper to get indices for J_B term at (i, j).
+    """
     idx1 = lb[i*(Lx-1)+i+j] # e -> lb
     # Handle boundary for d -> lc
     if i < Ly - 1:
         idx2 = lc[(i+1)*(Lx-1)+(i+1)+j]
     else:
         idx2 = lc_up[j]
-    idx3 = la[i*(Lx-1)+i+j] # f -> la
+        idx3 = la[i*(Lx-1)+i+j] # f -> la
     return idx1, idx2, idx3
 
 def build_rk_hamiltonian_terms(J, la, lb, lc, la_right, lc_up, Lx, Ly):
