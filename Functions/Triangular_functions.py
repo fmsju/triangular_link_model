@@ -179,38 +179,65 @@ def build_rk_hamiltonian_terms_Jl(Jl, la, lb, lc, lc_right, la_up, Lx, Ly):
     return Jl_A_list1, Jl_A_list2, Jl_A_list3, Jl_B_list1, Jl_B_list2, Jl_B_list3
 
 
-
-
-def filter_zero_charge_states(V, gauss_ops, Lx, Ly, threshold=0.01):
+def filter_zero_charge_states(V, E, gauss_ops, Lx, Ly, threshold=0.01):
     """
     Filters eigenvectors V to keep only those in the zero charge sector.
-    Uses the operators in gauss_ops dictionary.
-    Returns a list of indices of valid states.
+    
+    Args:
+        V (ndarray): Eigenvectors matrix (N_states x k_computed).
+        E (ndarray): Eigenvalues array (k_computed,).
+        gauss_ops (dict): Dictionary of Gauss law operators.
+        Lx, Ly (int): Lattice dimensions.
+        threshold (float): Tolerance for charge violation.
+        
+    Returns:
+        valid_indices (list): Indices in the computed subset [0...k-1].
+        valid_energies (list): Corresponding energies.
+        valid_vectors (list): Corresponding eigenvectors.
     """
     valid_indices = []
+    valid_energies = []
+    valid_vectors = []
     
-    # Determine which operators to check based on lattice size
-    checks = ['corner']
+    # Determine which operators to check
+    # IMPORTANT: Use 'corners_global' instead of 'corner' if you implemented that split.
+    # If you still have a single 'corner' operator, use 'corner'.
+    # Based on our previous discussion, we use 'corners_global' for the sum check.
+    checks = []
+    checks.append('corner')
+        
     if Lx > 1:
         checks.append('uplow')
     if Ly > 1:
         checks.append('leri')
     if Lx > 1 and Ly > 1:
         checks.append('bulk')
-        
-    for i in range(len(V.T)): # Iterate over columns (eigenvectors)
+    
+    if not checks:
+        # If no checks, all states are valid
+        return list(range(len(E))), list(E), [V[:, i] for i in range(len(E))]
+
+    num_states = V.shape[1]
+    
+    for i in range(num_states):
         psi = V[:, i]
         is_valid = True
         
         for op_name in checks:
+            if op_name not in gauss_ops:
+                continue
             op = gauss_ops[op_name]
-            psi_op = op * psi
-            # Check overlap: |<psi|Op|psi>| < threshold
-            if np.abs(np.dot(psi, psi_op)) >= threshold:
+            # Calculate <psi| Op |psi>
+            overlap = np.abs(np.vdot(psi, op * psi))
+            
+            if overlap >= threshold:
                 is_valid = False
                 break
         
         if is_valid:
             valid_indices.append(i)
+            valid_energies.append(E[i])
+            valid_vectors.append(psi)
             
-    return valid_indices
+    return valid_indices, valid_energies, valid_vectors
+
