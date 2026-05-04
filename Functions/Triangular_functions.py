@@ -86,7 +86,7 @@ def build_gauss_law_operators(la, lb, lc, lc_right, la_up, Lx, Ly, basis):
     
     return ops
 
-def build_rk_hamiltonian_terms(J, la, lb, lc, lc_right, la_up, Lx, Ly):
+def build_rk_hamiltonian_terms_J(J, la, lb, lc, lc_right, la_up, Lx, Ly):
     """
     Constructs J_A and J_B lists directly using the same index logic as Gauss law.
     Returns:
@@ -127,6 +127,58 @@ def build_rk_hamiltonian_terms(J, la, lb, lc, lc_right, la_up, Lx, Ly):
             J_B_list.append([-J, idx1_b, idx2_b, idx3_b])
             
     return J_A_list, J_B_list
+
+def build_rk_hamiltonian_terms_Jl(Jl, la, lb, lc, lc_right, la_up, Lx, Ly):
+    """
+    Constructs Jl_A and Jl_B lists directly using the same index logic as Gauss law.
+    Returns:
+        Jl_A_list1 (list): List of terms for J_A: [[-J, idx1_a, idx2_a, idx3_a], ...]
+        Jl_B_list1 (list): List of terms for J_B: [[-J, idx1_b, idx2_b, idx3_b], ...]
+    """
+    Jl_A_list1 = []
+    Jl_A_list2 = []
+    Jl_A_list3 = []
+    Jl_B_list1 = []
+    Jl_B_list2 = []
+    Jl_B_list3 = []
+    
+    for i in range(Ly):
+        for j in range(Lx):
+            # --- J_A Term ---
+            # Links: la, lc of next site, lb
+            
+            idx1_a = la[i*(Lx-1) + i + j]
+            
+            if j < Lx - 1:
+                idx2_a = lc[i*(Lx-1) + i + j+1]
+            else:                                   # with boundary check
+                idx2_a = lc_right[i]
+            
+            idx3_a = lb[i*(Lx-1) + i + j]
+            
+            Jl_A_list1.append([Jl, idx1_a, idx2_a])
+            Jl_A_list2.append([-Jl, idx1_a, idx3_a])
+            Jl_A_list3.append([-Jl, idx2_a, idx3_a])
+            
+            # --- J_B Term ---
+            # Links: lb, la of site above, lc
+            
+            idx1_b = lb[i*(Lx-1) + i + j]
+            
+            if i < Ly - 1:
+                idx2_b = la[(i+1)*(Lx-1) + (i+1) + j]
+            else:                                       # with boundary check
+                idx2_b = la_up[j]
+            
+            idx3_b = lc[i*(Lx-1) + i + j]
+            
+            Jl_B_list1.append([-Jl, idx1_b, idx2_b])
+            Jl_B_list2.append([-Jl, idx1_b, idx3_b])
+            Jl_B_list3.append([Jl, idx2_b, idx3_b])
+            
+    return Jl_A_list1, Jl_A_list2, Jl_A_list3, Jl_B_list1, Jl_B_list2, Jl_B_list3
+
+
 
 
 def filter_zero_charge_states(V, gauss_ops, Lx, Ly, threshold=0.01):
