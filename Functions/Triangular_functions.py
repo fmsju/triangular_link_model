@@ -28,7 +28,7 @@ def calculate_total_links(Lx, Ly):
     return Lx * Ly * 3 + Ly + Lx
 
 
-def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
+def build_gauss_law_operators(la, lb, lc, lc_right, la_up, Lx, Ly, basis):
     """
     Builds Gauss law operators for corners, boundaries, and bulk.
     Returns a dictionary of operators: {'corner', 'uplow', 'leri', 'bulk'}
@@ -36,55 +36,53 @@ def build_gauss_law_operators(la, lb, lc, la_right, lc_up, Lx, Ly, basis):
     ops = {}
     
     # Corner charges (always present)
-    static_corner = [["z", [[1, lc[0]]]], ["z", [[1, lb[0]]]], ["z", [[1, la[0]]]],
-    ["z", [[-1, lc_up[-1]]]], ["z", [[-1, lb[-1]]]], ["z", [[-1, la_right[-1]]]],
-    ["z", [[1, la[Lx*Ly - Lx]]]], ["z", [[-1, lc_up[0]]]], ["z", [[-1, lc[Lx-1]]]],
-    ["z", [[1, la_right[0]]]],]
+    static_corner= [
+                            # lower left and upper right => non-zero for fully flippable; 3 links
+                            ["z", [[1, lc[0]]]], ["z", [[1, lb[0]]]], ["z", [[1, la[0]]]], ["z", [[-1, la_up[-1]]]], ["z", [[-1, lb[-1]]]], ["z", [[-1, lc_right[-1]]]],
+                            # upper left and lower right => zero for fully flippable; 2 links
+                            ["z", [[1, la[Lx*Ly - Lx]]]], ["z", [[-1, la_up[0]]]], ["z", [[-1, lc[Lx-1]]]], ["z", [[1, lc_right[0]]]],] 
     ops['corner'] = quantum_LinearOperator(static_corner, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     # Upper & lower boundary (only if Lx > 1)
     if Lx > 1:
-        static_uplow = [["z", [[1, lc_up[i]] for i in range(len(lc_up)-1)]],
-        ["z", [[-1, lc_up[i+1]] for i in range(len(lc_up)-1)]],
-        ["z", [[1, lb[Lx*(Ly-1)+i]] for i in range(len(lc_up)-1)]],
-        ["z", [[1, la[Lx*(Ly-1)+i+1]] for i in range(len(lc_up)-1)]], # ⚠️ CHECK HERE
-        ["z", [[1, lc[i]] for i in range(Lx-1)]],
-        ["z", [[-1, lc[i+1]] for i in range(Lx-1)]],
-        ["z", [[-1, la[i+1]] for i in range(Lx-1)]],
-        ["z", [[-1, lb[i+1]] for i in range(Lx-1)]],]
+        static_uplow = [
+            #upper boundary
+            ["z", [[1, la_up[i]] for i in range(len(la_up)-1)]],
+            ["z", [[-1, la_up[i+1]] for i in range(len(la_up)-1)]],
+            ["z", [[1, lb[Lx*(Ly-1)+i]] for i in range(len(la_up)-1)]],
+            ["z", [[1, lc[Lx*(Ly-1)+i+1]] for i in range(len(la_up)-1)]],
+            #lower boundary
+            ["z", [[1, la[i]] for i in range(Lx-1)]],
+            ["z", [[-1, la[i+1]] for i in range(Lx-1)]],
+            ["z", [[-1, lc[i+1]] for i in range(Lx-1)]],
+            ["z", [[-1, lb[i+1]] for i in range(Lx-1)]],]
         ops['uplow'] = quantum_LinearOperator(static_uplow, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     # Left & right boundary (only if Ly > 1)
     if Ly > 1:
         static_leri = [
-            ["z", [[1, la[Lx*i]] for i in range(Ly-1)]],
-            ["z", [[-1, la[Lx*(i+1)]] for i in range(Ly-1)]],
+            #left boundary
+            ["z", [[1, lc[Lx*i]] for i in range(Ly-1)]],
             ["z", [[-1, lc[Lx*(i+1)]] for i in range(Ly-1)]],
+            ["z", [[-1, la[Lx*(i+1)]] for i in range(Ly-1)]],
             ["z", [[-1, lb[Lx*(i+1)]] for i in range(Ly-1)]],
-            ["z", [[-1, lb[Lx*(i+1)-1]] for i in range(Ly-1)]],
-            ["z", [[-1, la_right[i]] for i in range(Ly-1)]],
-            ["z", [[-1, lc[Lx*(i+2)-1]] for i in range(Ly-1)]],
-            ["z", [[1, la_right[i+1]] for i in range(Ly-1)]],
-        ]
-        ops['leri'] = quantum_LinearOperator(
-            static_leri, basis=basis, dtype=np.float64,
-            check_symm=False, check_herm=False, check_pcon=False
-        )
+            #right boundary
+            ["z", [[1, lc_right[i]] for i in range(Ly-1)]],
+            ["z", [[-1, lc_right[i+1]] for i in range(Ly-1)]],
+            ["z", [[1, la[Lx*(i+2)-1]] for i in range(Ly-1)]],
+            ["z", [[1, lb[Lx*(i+1)-1]] for i in range(Ly-1)]],]
+        ops['leri'] = quantum_LinearOperator(static_leri, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     # Bulk (only if Lx > 1 and Ly > 1)
     if Lx > 1 and Ly > 1:
         static_bulk = [
-            ["z", [[1, lb[i*(Lx-1)+i+j]] for i in range(Ly-1) for j in range(Lx-1)]],
-            ["z", [[1, la[i*(Lx-1)+i+(j+1)]] for i in range(Ly-1) for j in range(Lx-1)]],
-            ["z", [[1, lc[(i+1)*(Lx-1)+(i+1)+j]] for i in range(Ly-1) for j in range(Lx-1)]],
-            ["z", [[-1, lc[(i+1)*(Lx-1)+(i+1)+(j+1)]] for i in range(Ly-1) for j in range(Lx-1)]],
-            ["z", [[-1, lb[(i+1)*(Lx-1)+(i+1)+(j+1)]] for i in range(Ly-1) for j in range(Lx-1)]],
-            ["z", [[-1, la[(i+1)*(Lx-1)+(i+1)+(j+1)]] for i in range(Ly-1) for j in range(Lx-1)]],
-        ]
-        ops['bulk'] = quantum_LinearOperator(
-            static_bulk, basis=basis, dtype=np.float64,
-            check_symm=False, check_herm=False, check_pcon=False
-        )
+            ["z", [[1, la[(i+1)*Lx + j]] for i in range(Ly-1) for j in range(Lx-1)]],
+            ["z", [[1, lb[i*Lx + j]] for i in range(Ly-1) for j in range(Lx-1)]],
+            ["z", [[1, lc[i*Lx + j+1]] for i in range(Ly-1) for j in range(Lx-1)]],
+            ["z", [[-1, la[(i+1)*Lx + j+1]] for i in range(Ly-1) for j in range(Lx-1)]],
+            ["z", [[-1, lb[(i+1)*Lx + j+1]] for i in range(Ly-1) for j in range(Lx-1)]],
+            ["z", [[-1, lc[(i+1)*Lx + j+1]] for i in range(Ly-1) for j in range(Lx-1)]],]
+        ops['bulk'] = quantum_LinearOperator(static_bulk, basis=basis, dtype=np.float64,check_symm=False, check_herm=False, check_pcon=False)
     
     return ops
 
