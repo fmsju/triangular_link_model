@@ -21,7 +21,7 @@ def generate_triangular_indices(Lx, Ly):
     lc_right = [(Lx - 1) * 3 + i * (Lx * 3) + i + 3 for i in range(Ly)]
     la_up = [lc_right[-1] + (j + 1) for j in range(Lx)]
     
-    return la, lb, lc, lc_right, la_up
+    return la, lb, lc, la_up, lc_right
 
 def calculate_total_links(Lx, Ly):
     """Calculates total number of links L for the specific triangular boundary."""
@@ -87,7 +87,10 @@ def build_gauss_law_operators(la, lb, lc, lc_right, la_up, Lx, Ly, basis):
     return ops
 
 
-def _get_JB_indices(la, lb, lc, lc_up, Lx, Ly, i, j):
+
+
+
+def _get_JB_indices(la, lb, lc, la_up, Lx, Ly, i, j):
     """
     Helper to get indices for J_B term at (i, j).
     """
