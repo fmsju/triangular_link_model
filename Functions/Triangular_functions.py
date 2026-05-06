@@ -200,9 +200,6 @@ def filter_zero_charge_states(V, E, gauss_ops, Lx, Ly, threshold=0.01):
     valid_vectors = []
     
     # Determine which operators to check
-    # IMPORTANT: Use 'corners_global' instead of 'corner' if you implemented that split.
-    # If you still have a single 'corner' operator, use 'corner'.
-    # Based on our previous discussion, we use 'corners_global' for the sum check.
     checks = []
     checks.append('corner')
         
@@ -241,3 +238,60 @@ def filter_zero_charge_states(V, E, gauss_ops, Lx, Ly, threshold=0.01):
             
     return valid_indices, valid_energies, valid_vectors
 
+
+def resolve_energy_spectrum(Lambda_flat, E_flat):
+    """
+    Reshapes flat lists of Lambda and Energies into a structured spectrum.
+    
+    Input:
+        Lambda_flat (list): Flat list of Lambda values (e.g., [0.0, 0.0, 0.2, 0.2, 0.2])
+        E_flat (list): Flat list of energies corresponding to Lambda_flat.
+        
+    Output:
+        Lambda_unique (np.ndarray): Sorted unique Lambda values.
+        E_spectrum (np.ndarray): 2D array of shape (num_states, num_lambda_steps).
+                                 E_spectrum[i, j] is the energy of the i-th state at Lambda[j].
+                                 Missing states are filled with NaN.
+    """
+    if len(Lambda_flat) == 0:
+        return np.array([]), np.array([])
+
+    # 1. Identify unique Lambda steps and count states per step
+    # We assume Lambda_flat is sorted by step (all 0.0s, then all 0.2s, etc.)
+    unique_lambdas = []
+    counts = []
+    
+    if len(Lambda_flat) > 0:
+        current_l = Lambda_flat[0]
+        count = 0
+        
+        for l in Lambda_flat:
+            if l == current_l:
+                count += 1
+            else:
+                unique_lambdas.append(current_l)
+                counts.append(count)
+                current_l = l
+                count = 1
+        unique_lambdas.append(current_l)
+        counts.append(count)
+    
+    unique_lambdas = np.array(unique_lambdas)
+    max_states = max(counts)
+    n_steps = len(unique_lambdas)
+    
+    # 2. Build the 2D array
+    # Initialize with NaN
+    E_spectrum = np.full((max_states, n_steps), np.nan)
+    
+    idx = 0
+    for step_idx, count in enumerate(counts):
+        # Extract the chunk for this step
+        chunk = E_flat[idx : idx + count]
+        
+        # Place into the column
+        E_spectrum[:count, step_idx] = chunk
+        
+        idx += count
+        
+    return unique_lambdas, E_spectrum
