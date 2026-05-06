@@ -295,3 +295,39 @@ def resolve_energy_spectrum(Lambda_flat, E_flat):
         idx += count
         
     return unique_lambdas, E_spectrum
+
+
+import os
+from datetime import datetime
+
+def save_results(Lx, Ly, L, Lambda, E_Λ, V0_J, base_path="C:/Users/jjuli/PhD_codes"):
+    """
+    Saves results to a timestamped file in a configuration-specific folder.
+    
+    Folder Structure:
+    base_path/
+    └── Triang_ED_data/
+        └── Lx{Lx}_Ly{Ly}_L{L}/
+            └── run_YYYYMMDD_HHMMSS.npz
+    """
+    # 1. Define the target directory
+    config_folder = f"Lx{Lx}_Ly{Ly}_L{L}"
+    full_dir = os.path.join(base_path, "Data evaluation", "Triang_ED_data", config_folder)
+    
+    # 2. Create the directory if it doesn't exist
+    os.makedirs(full_dir, exist_ok=True)
+    
+    # 3. Generate timestamped filename
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"run_{timestamp}.npz"
+    filepath = os.path.join(full_dir, filename)
+    
+    # 4. Save the data
+    # Note: V0_J is a list of arrays, so we use dtype=object
+    np.savez(filepath, 
+             Lambda=np.array(Lambda), 
+             Energies=np.array(E_Λ), 
+             States=np.array(V0_J, dtype=object))
+    
+    print(f"✓ Saved to: {filepath}")
+    return filepath
